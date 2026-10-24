@@ -42,7 +42,12 @@ String historyActionLabel(String action) {
       return 'Akses dicabut';
     case 'DATA_ACCESSED':
       return 'Data diakses';
+    case 'INTEGRITY_VIOLATION_BLOCKED':
+      return 'Pelanggaran Integritas (Diblokir)';
     default:
+      if (isIntegrityViolationAction(action)) {
+        return 'Pelanggaran Integritas Data';
+      }
       return action.replaceAll('_', ' ');
   }
 }
@@ -59,9 +64,21 @@ IconData historyActionIcon(String action) {
       return Icons.block_outlined;
     case 'DATA_ACCESSED':
       return Icons.visibility_outlined;
+    case 'INTEGRITY_VIOLATION_BLOCKED':
+      return Icons.gpp_bad_rounded;
     default:
+      if (isIntegrityViolationAction(action)) {
+        return Icons.gpp_bad_rounded;
+      }
       return Icons.history_rounded;
   }
+}
+
+bool isIntegrityViolationAction(String action) {
+  final upper = action.toUpperCase();
+  return upper == 'INTEGRITY_VIOLATION_BLOCKED' ||
+      upper.contains('INTEGRITY') ||
+      upper.contains('VIOLATION');
 }
 
 String formatDate(String? value) {

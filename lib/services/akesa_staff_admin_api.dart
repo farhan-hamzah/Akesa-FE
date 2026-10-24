@@ -25,10 +25,13 @@ extension StaffAdminApi on AkesaApi {
     };
     if (auth) {
       final token = await getSessionToken();
-      if (token == null || token.isEmpty) {
-        throw ApiException(401, 'Session token tidak tersedia.');
+      if (token == null || token.trim().isEmpty) {
+        throw ApiException(
+          401,
+          'Session token tidak tersedia. Pastikan proses autentikasi telah selesai.',
+        );
       }
-      headers['Authorization'] = 'Bearer $token';
+      headers['Authorization'] = 'Bearer ${token.trim()}';
     }
 
     final uri = Uri.parse('${ApiConfig.baseUrl}$path');
@@ -130,6 +133,24 @@ extension StaffAdminApi on AkesaApi {
         .toList();
   }
 
+  /// POST /api/v1/admin/hospitals/invitations
+  Future<AdminGenerateInvitationResponse> adminGenerateHospitalInvitation({
+    required String email,
+    int expiresInHours = 72,
+  }) async {
+    final json = await _send(
+      'POST',
+      '/api/v1/admin/hospitals/invitations',
+      body: {
+        'email': email,
+        'expiresInHours': expiresInHours,
+      },
+    );
+    return AdminGenerateInvitationResponse.fromJson(
+      Map<String, dynamic>.from(json),
+    );
+  }
+
   Future<HospitalApplication> adminGetHospitalApplicationDetail(
     String id,
   ) async {
@@ -180,8 +201,11 @@ extension StaffAdminApi on AkesaApi {
   }
 
   Future<List<AdminIdentityVerification>>
-  adminGetPendingIdentityVerifications() async {
-    final json = await _send('GET', '/api/v1/admin/identity-verifications');
+  adminGetPendingIdentityVerifications({String? status}) async {
+    final query = (status != null && status.isNotEmpty && status != 'ALL')
+        ? '?status=$status'
+        : '';
+    final json = await _send('GET', '/api/v1/admin/identity-verifications$query');
 
     if (json is! List) return [];
 

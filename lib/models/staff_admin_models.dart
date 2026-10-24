@@ -135,6 +135,30 @@ class HospitalInvitationValidation {
       );
 }
 
+class AdminGenerateInvitationResponse {
+  final String keyCode;
+  final String magicLink;
+  final String targetEmail;
+  final DateTime? expiresAt;
+
+  const AdminGenerateInvitationResponse({
+    required this.keyCode,
+    required this.magicLink,
+    required this.targetEmail,
+    this.expiresAt,
+  });
+
+  factory AdminGenerateInvitationResponse.fromJson(Map<String, dynamic> json) =>
+      AdminGenerateInvitationResponse(
+        keyCode: '${json['keyCode'] ?? ''}',
+        magicLink: '${json['magicLink'] ?? ''}',
+        targetEmail: '${json['targetEmail'] ?? ''}',
+        expiresAt: json['expiresAt'] != null
+            ? DateTime.tryParse(json['expiresAt'].toString())
+            : null,
+      );
+}
+
 class AdminIdentityVerification {
   final String id;
   final String patientId;

@@ -6,6 +6,7 @@ import '../../services/akesa_api.dart';
 import '../../services/akesa_staff_admin_api.dart';
 import '../../theme/app_colors.dart';
 import '../../widgets/shared/ui_kit.dart';
+import '../../widgets/shared/generate_hospital_invitation_sheet.dart';
 
 class AdminHospitalApplicationsPage extends StatefulWidget {
   final AkesaApi api;
@@ -201,6 +202,14 @@ class _AdminHospitalApplicationsPageState
     return result;
   }
 
+  Future<void> _openGenerateInvitation() async {
+    await showAppSheet<void>(
+      context,
+      'Undang Faskes Baru',
+      GenerateHospitalInvitationSheet(api: widget.api),
+    );
+  }
+
   int _count(String s) => items.where((h) => h.status == s).length;
 
   @override
@@ -212,6 +221,17 @@ class _AdminHospitalApplicationsPageState
         backgroundColor: kBg,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
+        actions: [
+          IconButton(
+            tooltip: 'Generate Invite Key',
+            icon: const Icon(
+              Icons.vpn_key_outlined,
+              color: AppColors.primaryGreen,
+            ),
+            onPressed: _openGenerateInvitation,
+          ),
+          const SizedBox(width: 8),
+        ],
       ),
       body: loading
           ? const Center(
@@ -532,29 +552,34 @@ class _AdminHospitalApplicationsPageState
             Row(
               children: [
                 Expanded(
+                  flex: 3,
                   child: GreenButton(
                     label: 'Setujui',
                     icon: Icons.check_circle_outline,
                     compact: true,
-                    expanded: false,
+                    expanded: true,
                     loading: busy,
                     onPressed: () => _approve(app),
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 6),
                 Expanded(
+                  flex: 4,
                   child: SoftButton(
                     label: 'Minta Revisi',
                     icon: Icons.edit_note_outlined,
+                    compact: true,
                     color: const Color(0xFFC05621),
                     onPressed: busy ? null : () => _requestRevision(app),
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 6),
                 Expanded(
+                  flex: 3,
                   child: SoftButton(
                     label: 'Tolak',
                     icon: Icons.cancel_outlined,
+                    compact: true,
                     color: Colors.redAccent,
                     onPressed: busy ? null : () => _reject(app),
                   ),

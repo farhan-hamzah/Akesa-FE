@@ -876,12 +876,18 @@ class _PatientHomePageState extends State<PatientHomePage> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 18),
               child: PatientCodeCard(
-                patientCode: _hasPatientCode
+                patientCode: _isIdentityVerified && _hasPatientCode
                     ? profile!.patientCode
-                    : 'Belum tersedia',
+                    : 'Belum Terverifikasi',
                 qrLoading: qrLoading,
-                onCopyCode: _hasPatientCode ? _copyPatientCode : null,
-                onShowQr: !qrLoading ? _showPatientQr : null,
+                isVerified: _isIdentityVerified,
+                onCopyCode: _isIdentityVerified && _hasPatientCode
+                    ? _copyPatientCode
+                    : null,
+                onShowQr: _isIdentityVerified && !qrLoading
+                    ? _showPatientQr
+                    : null,
+                onVerifyTap: !_isIdentityVerified ? _openIdentityVerification : null,
               ),
             ),
             const SizedBox(height: 14),
@@ -1266,7 +1272,15 @@ class _PatientHomePageState extends State<PatientHomePage> {
     if (status == 'VERIFIED') return const SizedBox.shrink();
 
     final inReview = status == 'MANUAL_REVIEW' || status == 'PROCESSING';
+    final isRejected = const {
+      'DOCUMENT_REJECTED',
+      'DATA_MISMATCH',
+      'LIVENESS_FAILED',
+      'FACE_MISMATCH',
+    }.contains(status);
+
     final color = inReview ? Colors.orange.shade800 : Colors.redAccent;
+    final failureReason = _identityVerification?.failureReason?.trim();
 
     return Container(
       width: double.infinity,
@@ -1291,7 +1305,9 @@ class _PatientHomePageState extends State<PatientHomePage> {
                 child: Text(
                   inReview
                       ? 'Menunggu Verifikasi Admin'
-                      : 'Verifikasi Identitas Diperlukan',
+                      : isRejected
+                          ? 'Verifikasi KTP Ditolak'
+                          : 'Verifikasi Identitas Diperlukan',
                   style: TextStyle(
                     color: color,
                     fontWeight: FontWeight.w700,
@@ -1306,14 +1322,64 @@ class _PatientHomePageState extends State<PatientHomePage> {
             inReview
                 ? 'KTP dan swafoto Anda sedang diperiksa admin. Kode pasien dan QR '
                       'belum dapat diakses sampai verifikasi berhasil.'
-                : 'Verifikasi KTP dan swafoto Anda belum selesai. Kode pasien dan QR '
-                      'tersedia setelah identitas terverifikasi.',
+                : isRejected
+                    ? 'Verifikasi identitas Anda sebelumnya ditolak oleh admin. '
+                          'Silakan periksa alasan di bawah dan ajukan verifikasi ulang.'
+                    : 'Verifikasi KTP dan swafoto Anda belum selesai. Kode pasien dan QR '
+                          'tersedia setelah identitas terverifikasi.',
             style: const TextStyle(
               fontSize: 12,
               height: 1.4,
               color: Color(0xFF5E6D5D),
             ),
           ),
+          if (isRejected && failureReason != null && failureReason.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: Colors.redAccent.withOpacity(0.35)),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(
+                    Icons.info_outline_rounded,
+                    color: Colors.redAccent,
+                    size: 16,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Alasan Penolakan Admin:',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.redAccent,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          failureReason,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: Colors.black87,
+                            height: 1.3,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           if (!inReview) ...[
             const SizedBox(height: 10),
             Align(
@@ -1322,7 +1388,11 @@ class _PatientHomePageState extends State<PatientHomePage> {
                 onPressed: _identityLoading ? null : _openIdentityVerification,
                 style: FilledButton.styleFrom(backgroundColor: primaryGreen),
                 child: Text(
-                  _identityLoading ? 'Mempersiapkan...' : 'Verifikasi Sekarang',
+                  _identityLoading
+                      ? 'Mempersiapkan...'
+                      : isRejected
+                          ? 'Ajukan Verifikasi Ulang'
+                          : 'Verifikasi Sekarang',
                 ),
               ),
             ),
@@ -1393,6 +1463,14 @@ class _PatientHomePageState extends State<PatientHomePage> {
     }
 
     final isVerified = status == 'VERIFIED';
+    final isRejected = const {
+      'DOCUMENT_REJECTED',
+      'DATA_MISMATCH',
+      'LIVENESS_FAILED',
+      'FACE_MISMATCH',
+    }.contains(status);
+    final inReview = status == 'MANUAL_REVIEW' || status == 'PROCESSING';
+
     final canContinueVerification =
         _canStartVerification &&
         const {
@@ -1405,59 +1483,198 @@ class _PatientHomePageState extends State<PatientHomePage> {
           'FACE_MISMATCH',
         }.contains(status);
 
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(
-                  isVerified ? Icons.verified_outlined : Icons.badge_outlined,
+    final failureReason = _identityVerification?.failureReason?.trim();
+    final hasFailureReason = isRejected && failureReason != null && failureReason.isNotEmpty;
+
+    // Tentukan skema warna card berdasarkan status
+    final Color cardBg;
+    final Color cardBorder;
+    final Color accentColor;
+    final IconData statusIcon;
+    final String badgeText;
+    final Color badgeBg;
+    final Color badgeTextCol;
+
+    if (isVerified) {
+      cardBg = const Color(0xFFF1F8E9); // soft green
+      cardBorder = const Color(0xFFA5D6A7);
+      accentColor = const Color(0xFF2E7D32);
+      statusIcon = Icons.verified_user_rounded;
+      badgeText = 'Terverifikasi';
+      badgeBg = const Color(0xFFC8E6C9);
+      badgeTextCol = const Color(0xFF1B5E20);
+    } else if (inReview) {
+      cardBg = const Color(0xFFFFF8E1); // soft amber
+      cardBorder = const Color(0xFFFFD54F);
+      accentColor = const Color(0xFFF57C00);
+      statusIcon = Icons.hourglass_top_rounded;
+      badgeText = 'Sedang Ditinjau';
+      badgeBg = const Color(0xFFFFECB3);
+      badgeTextCol = const Color(0xFFE65100);
+    } else if (isRejected) {
+      cardBg = const Color(0xFFFFEBEE); // soft red
+      cardBorder = const Color(0xFFEF9A9A);
+      accentColor = const Color(0xFFD32F2F);
+      statusIcon = Icons.gpp_bad_rounded;
+      badgeText = 'Ditolak';
+      badgeBg = const Color(0xFFFFCDD2);
+      badgeTextCol = const Color(0xFFB71C1C);
+    } else {
+      cardBg = const Color(0xFFF4F7F4); // soft sage/neutral
+      cardBorder = const Color(0xFFCFDBCF);
+      accentColor = primaryGreen;
+      statusIcon = Icons.badge_outlined;
+      badgeText = status == 'EXPIRED' ? 'Kedaluwarsa' : 'Belum Diverifikasi';
+      badgeBg = const Color(0xFFE0EAE0);
+      badgeTextCol = darkGreen;
+    }
+
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: cardBorder, width: 1.2),
+      ),
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: accentColor.withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(10),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    title,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                    ),
+                child: Icon(statusIcon, color: accentColor, size: 22),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: accentColor,
                   ),
                 ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(description),
-
-            if (canContinueVerification) ...[
-              const SizedBox(height: 16),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton.icon(
-                  onPressed: _identityLoading
-                      ? null
-                      : _openIdentityVerification,
-                  icon: _identityLoading
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.upload_file),
-                  label: Text(
-                    _identityLoading
-                        ? 'Mempersiapkan verifikasi...'
-                        : status == 'PENDING'
-                        ? 'Lanjutkan Verifikasi'
-                        : 'Verifikasi Data Diri',
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: badgeBg,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  badgeText,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: badgeTextCol,
                   ),
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            description,
+            style: const TextStyle(
+              fontSize: 13,
+              height: 1.4,
+              color: Color(0xFF37474F),
+            ),
+          ),
+
+          if (hasFailureReason) ...[
+            const SizedBox(height: 12),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFFEF9A9A)),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(
+                    Icons.info_outline_rounded,
+                    color: Color(0xFFD32F2F),
+                    size: 20,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Alasan Penolakan oleh Admin:',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFFB71C1C),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          failureReason,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: Color(0xFF37474F),
+                            height: 1.4,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ],
-        ),
+
+          if (canContinueVerification) ...[
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: _identityLoading ? null : _openIdentityVerification,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: accentColor,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                icon: _identityLoading
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Icon(Icons.upload_file),
+                label: Text(
+                  _identityLoading
+                      ? 'Mempersiapkan verifikasi...'
+                      : status == 'PENDING'
+                          ? 'Lanjutkan Verifikasi'
+                          : isRejected
+                              ? 'Verifikasi Ulang'
+                              : 'Verifikasi Data Diri',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }

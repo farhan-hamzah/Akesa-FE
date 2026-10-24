@@ -23,6 +23,17 @@ class _AdminIdentityTabState extends State<AdminIdentityTab> {
   bool loading = false;
   String? error;
   String? busyId;
+  String selectedFilter = 'MANUAL_REVIEW';
+
+  static const List<Map<String, String>> filterOptions = [
+    {'key': 'MANUAL_REVIEW', 'label': 'Perlu Ditinjau'},
+    {'key': 'ALL', 'label': 'Semua'},
+    {'key': 'VERIFIED', 'label': 'Disetujui'},
+    {'key': 'DOCUMENT_REJECTED', 'label': 'Ditolak'},
+  ];
+
+  // Status draft (dokumen belum lengkap) tidak ditampilkan ke admin.
+  static const Set<String> _draftStatuses = {'PENDING', 'PROCESSING'};
 
   String _valueOrFallback(String? value) {
     final normalized = value?.trim();
@@ -103,12 +114,18 @@ class _AdminIdentityTabState extends State<AdminIdentityTab> {
     });
 
     try {
-      final result = await widget.api.adminGetPendingIdentityVerifications();
+      final result = await widget.api.adminGetPendingIdentityVerifications(
+        status: selectedFilter == 'ALL' ? null : selectedFilter,
+      );
 
       if (!mounted) return;
 
       setState(() {
-        verifications = result;
+        verifications = result
+            .where(
+              (v) => !_draftStatuses.contains(v.status.trim().toUpperCase()),
+            )
+            .toList();
       });
     } catch (e) {
       if (!mounted) return;
@@ -121,6 +138,14 @@ class _AdminIdentityTabState extends State<AdminIdentityTab> {
         setState(() => loading = false);
       }
     }
+  }
+
+  void _onFilterSelected(String filterKey) {
+    if (selectedFilter == filterKey) return;
+    setState(() {
+      selectedFilter = filterKey;
+    });
+    _loadQueue();
   }
 
   Future<String?> _askReason() async {
@@ -311,6 +336,179 @@ class _AdminIdentityTabState extends State<AdminIdentityTab> {
     );
   }
 
+  Widget _buildStatusBadge(String status) {
+    final s = status.trim().toUpperCase();
+    final Color bg;
+    final Color border;
+    final Color text;
+    final IconData icon;
+    final String label;
+
+    switch (s) {
+      case 'VERIFIED':
+        bg = const Color(0xFFE8F5E9);
+        border = const Color(0xFF81C784);
+        text = const Color(0xFF2E7D32);
+        icon = Icons.check_circle_outline_rounded;
+        label = 'Terverifikasi';
+        break;
+      case 'MANUAL_REVIEW':
+        bg = const Color(0xFFFFF3E0);
+        border = const Color(0xFFFFB74D);
+        text = const Color(0xFFE65100);
+        icon = Icons.hourglass_top_rounded;
+        label = 'Perlu Ditinjau Manual';
+        break;
+      case 'DOCUMENT_REJECTED':
+      case 'REJECTED':
+        bg = const Color(0xFFFFEBEE);
+        border = const Color(0xFFE57373);
+        text = const Color(0xFFC62828);
+        icon = Icons.cancel_outlined;
+        label = 'Ditolak';
+        break;
+      case 'PROCESSING':
+        bg = const Color(0xFFE1F5FE);
+        border = const Color(0xFF81D4FA);
+        text = const Color(0xFF0277BD);
+        icon = Icons.sync_rounded;
+        label = 'Sedang Diproses';
+        break;
+      case 'PENDING':
+        bg = const Color(0xFFEDE7F6);
+        border = const Color(0xFFB39DDB);
+        text = const Color(0xFF512DA8);
+        icon = Icons.pending_actions_rounded;
+        label = 'Menunggu Dokumen';
+        break;
+      default:
+        bg = Colors.grey.shade100;
+        border = Colors.grey.shade300;
+        text = Colors.grey.shade800;
+        icon = Icons.info_outline;
+        label = _statusLabel(status);
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: text),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              label,
+              softWrap: true,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: text,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildInspectionItem(IconData icon, String label, String? statusVal) {
+    final s = statusVal?.trim().toUpperCase() ?? '';
+    final Color badgeColor;
+    final Color textColor;
+    if (s == 'PASSED' || s == 'MATCH' || s == 'VERIFIED' || s == 'VALID') {
+      badgeColor = const Color(0xFFE8F5E9);
+      textColor = const Color(0xFF2E7D32);
+    } else if (s == 'FAILED' || s == 'MISMATCH' || s == 'REJECTED' || s == 'INVALID') {
+      badgeColor = const Color(0xFFFFEBEE);
+      textColor = const Color(0xFFC62828);
+    } else {
+      badgeColor = const Color(0xFFFFF3E0);
+      textColor = const Color(0xFFE65100);
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Icon(icon, size: 16, color: const Color(0xFF6B8F68)),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 4,
+              runSpacing: 4,
+              children: [
+                Text(
+                  '$label:',
+                  style: const TextStyle(fontSize: 12, color: Colors.black87),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: badgeColor,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    _statusLabel(statusVal),
+                    softWrap: true,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: textColor,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFilterChips() {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: filterOptions.map((opt) {
+          final isSelected = selectedFilter == opt['key'];
+          return Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: FilterChip(
+              selected: isSelected,
+              label: Text(opt['label']!),
+              labelStyle: TextStyle(
+                fontSize: 12,
+                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                color: isSelected ? Colors.white : Colors.black87,
+              ),
+              selectedColor: AppColors.primaryGreen,
+              backgroundColor: const Color(0xFFF1F5F0),
+              checkmarkColor: Colors.white,
+              side: BorderSide(
+                color: isSelected ? AppColors.primaryGreen : Colors.black12,
+              ),
+              onSelected: (_) => _onFilterSelected(opt['key']!),
+            ),
+          );
+        }).toList(),
+      ),
+    );
+  }
+
   Widget _patientInformation(AdminIdentityVerification item) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -375,12 +573,20 @@ class _AdminIdentityTabState extends State<AdminIdentityTab> {
                     const SizedBox(height: 5),
                     _patientInformation(item),
                     const SizedBox(height: 12),
-                    Text(
-                      'Status: ${item.status}',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 12,
-                      ),
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        const Text(
+                          'Status:',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 12,
+                          ),
+                        ),
+                        _buildStatusBadge(item.status),
+                      ],
                     ),
 
                     if (item.createdAt != null &&
@@ -443,56 +649,127 @@ class _AdminIdentityTabState extends State<AdminIdentityTab> {
             const SizedBox(height: 8),
 
             if (item.documentStatus != null)
-              InfoRow(
+              _buildInspectionItem(
                 Icons.badge_outlined,
-                'Pemeriksaan dokumen: '
-                '${_statusLabel(item.documentStatus)}',
+                'Pemeriksaan dokumen',
+                item.documentStatus,
               ),
 
             if (item.livenessStatus != null)
-              InfoRow(
+              _buildInspectionItem(
                 Icons.face_outlined,
-                'Pemeriksaan keaktifan: '
-                '${_statusLabel(item.livenessStatus)}',
+                'Pemeriksaan keaktifan',
+                item.livenessStatus,
               ),
 
             if (item.faceMatchStatus != null)
-              InfoRow(
+              _buildInspectionItem(
                 Icons.compare_outlined,
-                'Pencocokan wajah: '
-                '${_statusLabel(item.faceMatchStatus)}',
+                'Pencocokan wajah',
+                item.faceMatchStatus,
               ),
           ],
 
           if (item.failureReason != null && item.failureReason!.isNotEmpty) ...[
             const SizedBox(height: 8),
-            InfoRow(Icons.info_outline, 'Catatan: ${item.failureReason}'),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFEBEE),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: const Color(0xFFEF9A9A)),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(
+                    Icons.info_outline,
+                    color: Color(0xFFC62828),
+                    size: 16,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'Alasan penolakan: ${item.failureReason}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFFC62828),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ],
-          const SizedBox(height: 16),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              GreenButton(
-                label: 'Setujui',
-                icon: Icons.check_circle_outline,
-                expanded: false,
-                loading: isBusy,
-                onPressed: busyId != null
-                    ? null
-                    : () => _run(item, approve: true),
+          if (item.status.trim().toUpperCase() == 'MANUAL_REVIEW') ...[
+            const SizedBox(height: 16),
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                GreenButton(
+                  label: 'Setujui',
+                  icon: Icons.check_circle_outline,
+                  expanded: false,
+                  loading: isBusy,
+                  onPressed: busyId != null
+                      ? null
+                      : () => _run(item, approve: true),
+                ),
+                GreenButton(
+                  label: 'Tolak',
+                  icon: Icons.cancel_outlined,
+                  expanded: false,
+                  danger: true,
+                  onPressed: busyId != null
+                      ? null
+                      : () => _run(item, approve: false),
+                ),
+              ],
+            ),
+          ] else ...[
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: item.status.trim().toUpperCase() == 'VERIFIED'
+                    ? const Color(0xFFE8F5E9)
+                    : Colors.grey.shade100,
+                borderRadius: BorderRadius.circular(8),
               ),
-              GreenButton(
-                label: 'Tolak',
-                icon: Icons.cancel_outlined,
-                expanded: false,
-                danger: true,
-                onPressed: busyId != null
-                    ? null
-                    : () => _run(item, approve: false),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    item.status.trim().toUpperCase() == 'VERIFIED'
+                        ? Icons.check_circle_rounded
+                        : Icons.info_outline_rounded,
+                    size: 15,
+                    color: item.status.trim().toUpperCase() == 'VERIFIED'
+                        ? const Color(0xFF2E7D32)
+                        : Colors.black54,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    item.status.trim().toUpperCase() == 'VERIFIED'
+                        ? 'Pengajuan ini telah disetujui'
+                        : item.status.trim().toUpperCase().contains('REJECT')
+                            ? 'Pengajuan ini telah ditolak'
+                            : 'Pengajuan sedang menunggu dokumen/proses',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: item.status.trim().toUpperCase() == 'VERIFIED'
+                          ? const Color(0xFF2E7D32)
+                          : Colors.black87,
+                    ),
+                  ),
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ],
       ),
     );
@@ -532,6 +809,8 @@ class _AdminIdentityTabState extends State<AdminIdentityTab> {
                 ],
               ),
             ),
+            const SizedBox(height: 14),
+            _buildFilterChips(),
             const SizedBox(height: 14),
             Row(
               children: [

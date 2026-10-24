@@ -506,32 +506,34 @@ class GreenButton extends StatelessWidget {
             borderRadius: BorderRadius.circular(12),
             onTap: enabled ? onPressed : null,
             child: Container(
-              height: compact ? 40 : 48,
-              padding: EdgeInsets.symmetric(horizontal: compact ? 14 : 18),
+              height: compact ? 38 : 48,
+              padding: EdgeInsets.symmetric(horizontal: compact ? 8 : 18),
               child: Row(
                 mainAxisSize: expanded ? MainAxisSize.max : MainAxisSize.min,
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   if (loading)
                     const SizedBox(
-                      width: 18,
-                      height: 18,
+                      width: 16,
+                      height: 16,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
                         color: Colors.white,
                       ),
                     )
                   else if (icon != null)
-                    Icon(icon, color: Colors.white, size: 18),
-                  if (loading || icon != null) const SizedBox(width: 8),
+                    Icon(icon, color: Colors.white, size: compact ? 16 : 18),
+                  if (loading || icon != null) const SizedBox(width: 6),
                   Flexible(
                     child: Text(
                       label,
+                      maxLines: 1,
+                      softWrap: false,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: Colors.white,
                         fontWeight: FontWeight.w700,
-                        fontSize: compact ? 12.5 : 14,
+                        fontSize: compact ? 12.0 : 14,
                       ),
                     ),
                   ),
@@ -550,28 +552,40 @@ class SoftButton extends StatelessWidget {
   final IconData? icon;
   final VoidCallback? onPressed;
   final Color color;
+  final EdgeInsetsGeometry? padding;
+  final double fontSize;
+  final bool compact;
+
   const SoftButton({
     super.key,
     required this.label,
     this.icon,
     this.onPressed,
     this.color = AppColors.primaryGreen,
+    this.padding,
+    this.fontSize = 12.0,
+    this.compact = false,
   });
 
   @override
   Widget build(BuildContext context) => OutlinedButton.icon(
     onPressed: onPressed,
-    icon: Icon(icon ?? Icons.check, size: 18, color: color),
+    icon: Icon(icon ?? Icons.check, size: compact ? 15 : 17, color: color),
     label: Text(
       label,
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
       style: TextStyle(
         color: color,
         fontWeight: FontWeight.w600,
-        fontSize: 12.5,
+        fontSize: compact ? 11.5 : fontSize,
       ),
     ),
     style: OutlinedButton.styleFrom(
-      minimumSize: const Size(0, 40),
+      minimumSize: Size(0, compact ? 38 : 40),
+      padding: padding ??
+          EdgeInsets.symmetric(horizontal: compact ? 8 : 12, vertical: 6),
       side: BorderSide(color: color.withValues(alpha: 0.45)),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
     ),

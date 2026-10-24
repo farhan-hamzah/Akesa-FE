@@ -22,13 +22,34 @@ class HistoryCard extends StatelessWidget {
         ? (payload['categories'] as List).map((e) => e.toString()).toList()
         : <String>[];
 
+    final isViolation = isIntegrityViolationAction(log.action);
+    final isRevokedOrRejected = log.action.toUpperCase() == 'ACCESS_REJECTED' ||
+        log.action.toUpperCase() == 'ACCESS_REVOKED';
+
+    final Color itemColor = isViolation
+        ? const Color(0xFFDC2626)
+        : isRevokedOrRejected
+            ? Colors.redAccent
+            : primaryGreen;
+
+    final Color itemBgColor = isViolation
+        ? const Color(0xFFFEE2E2)
+        : isRevokedOrRejected
+            ? const Color(0xFFFFF0F0)
+            : lightGreen;
+
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE4EAE2)),
+        border: Border.all(
+          color: isViolation
+              ? const Color(0xFFFCA5A5)
+              : const Color(0xFFE4EAE2),
+          width: isViolation ? 1.2 : 1.0,
+        ),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -37,13 +58,13 @@ class HistoryCard extends StatelessWidget {
             width: 38,
             height: 38,
             decoration: BoxDecoration(
-              color: lightGreen,
+              color: itemBgColor,
               borderRadius: BorderRadius.circular(10),
             ),
             child: Icon(
               historyActionIcon(log.action),
-              color: primaryGreen,
-              size: 19,
+              color: itemColor,
+              size: 20,
             ),
           ),
           const SizedBox(width: 11),
@@ -51,14 +72,76 @@ class HistoryCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  historyActionLabel(log.action),
-                  style: const TextStyle(
-                    color: textGreen,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                  ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        historyActionLabel(log.action),
+                        style: TextStyle(
+                          color: isViolation ? const Color(0xFFB42318) : textGreen,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    if (isViolation)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFEE2E2),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: const Color(0xFFFCA5A5)),
+                        ),
+                        child: const Text(
+                          'Peringatan',
+                          style: TextStyle(
+                            color: Color(0xFFB42318),
+                            fontSize: 9,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
+                if (isViolation) ...[
+                  const SizedBox(height: 4),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFF5F5),
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: const Color(0xFFFFE0E0)),
+                    ),
+                    child: const Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.shield_outlined,
+                          size: 13,
+                          color: Color(0xFFB42318),
+                        ),
+                        SizedBox(width: 5),
+                        Expanded(
+                          child: Text(
+                            'Hash data tidak cocok dengan rekaman blockchain. Akses rekam medis langsung diblokir.',
+                            style: TextStyle(
+                              color: Color(0xFFB42318),
+                              fontSize: 10,
+                              height: 1.3,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 3),
                 Text(
                   hospitalName,

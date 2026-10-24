@@ -23,13 +23,40 @@ class AkesaApi {
 
   AkesaApi({required this.authState});
 
-  Future<String?> getSessionToken() async {
-    if (!authState.isSignedIn) {
-      return null;
+  /// Mengambil token JWT session dari Clerk.
+  /// Dilengkapi retry mechanism untuk mengantisipasi kondisi race condition
+  /// saat autentikasi Clerk di FE baru saja selesai / sedang difinalisasi.
+  Future<String?> getSessionToken({
+    int maxRetries = 5,
+    Duration retryDelay = const Duration(milliseconds: 300),
+  }) async {
+    for (int attempt = 1; attempt <= maxRetries; attempt++) {
+      if (!authState.isSignedIn) {
+        if (attempt < maxRetries) {
+          await Future.delayed(retryDelay);
+          continue;
+        }
+        return null;
+      }
+
+      try {
+        final sessionToken = await authState.sessionToken();
+        final jwt = sessionToken.jwt.trim();
+        if (jwt.isNotEmpty) {
+          return jwt;
+        }
+      } catch (e) {
+        debugPrint(
+          '[AkesaApi] Menunggu session token Clerk siap (percobaan $attempt/$maxRetries): $e',
+        );
+      }
+
+      if (attempt < maxRetries) {
+        await Future.delayed(retryDelay);
+      }
     }
 
-    final sessionToken = await authState.sessionToken();
-    return sessionToken.jwt;
+    return null;
   }
 
   dynamic _decodeResponse(http.Response response) {
@@ -77,12 +104,15 @@ class AkesaApi {
   Future<Map<String, String>> _authHeaders() async {
     final token = await getSessionToken();
 
-    if (token == null || token.isEmpty) {
-      throw ApiException(401, 'Session token tidak tersedia.');
+    if (token == null || token.trim().isEmpty) {
+      throw ApiException(
+        401,
+        'Session token tidak tersedia. Pastikan proses autentikasi telah selesai.',
+      );
     }
 
     return {
-      'Authorization': 'Bearer $token',
+      'Authorization': 'Bearer ${token.trim()}',
       'Content-Type': 'application/json',
       'Accept': 'application/json',
     };

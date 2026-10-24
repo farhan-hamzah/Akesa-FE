@@ -52,4 +52,32 @@ class KtpOcrData {
       kewarganegaraan: data['kewarganegaraan']?.toString(),
     );
   }
+
+  KtpOcrData copyWith({
+    String? ocrSessionId,
+    String? nik,
+    String? nama,
+    String? tempatLahir,
+    String? tanggalLahir,
+    String? jenisKelamin,
+    String? alamat,
+    String? agama,
+    String? statusPerkawinan,
+    String? pekerjaan,
+    String? kewarganegaraan,
+  }) {
+    return KtpOcrData(
+      ocrSessionId: ocrSessionId ?? this.ocrSessionId,
+      nik: nik ?? this.nik,
+      nama: nama ?? this.nama,
+      tempatLahir: tempatLahir ?? this.tempatLahir,
+      tanggalLahir: tanggalLahir ?? this.tanggalLahir,
+      jenisKelamin: jenisKelamin ?? this.jenisKelamin,
+      alamat: alamat ?? this.alamat,
+      agama: agama ?? this.agama,
+      statusPerkawinan: statusPerkawinan ?? this.statusPerkawinan,
+      pekerjaan: pekerjaan ?? this.pekerjaan,
+      kewarganegaraan: kewarganegaraan ?? this.kewarganegaraan,
+    );
+  }
 }

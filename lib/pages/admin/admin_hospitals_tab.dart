@@ -5,6 +5,7 @@ import '../../services/akesa_api.dart';
 import '../../services/akesa_staff_admin_api.dart';
 import '../../theme/app_colors.dart';
 import '../../widgets/shared/ui_kit.dart';
+import '../../widgets/shared/generate_hospital_invitation_sheet.dart';
 import 'admin_hospital_applications_page.dart';
 
 class AdminHospitalsTab extends StatefulWidget {
@@ -140,6 +141,14 @@ class _AdminHospitalsTabState extends State<AdminHospitalsTab> {
     _load(silent: true);
   }
 
+  Future<void> _openGenerateInvitation() async {
+    await showAppSheet<void>(
+      context,
+      'Undang Faskes Baru',
+      GenerateHospitalInvitationSheet(api: widget.api),
+    );
+  }
+
   Future<void> _addStaff(AdminHospital h) async {
     final added = await showAppSheet<bool>(
       context,
@@ -203,10 +212,47 @@ class _AdminHospitalsTabState extends State<AdminHospitalsTab> {
             ],
           ),
           const SizedBox(height: 14),
-          GreenButton(
-            label: 'Tinjau Pendaftaran RS',
-            icon: Icons.assignment_turned_in_outlined,
-            onPressed: _openApplications,
+          Row(
+            children: [
+              Expanded(
+                flex: 6,
+                child: GreenButton(
+                  label: 'Tinjau Pendaftaran RS',
+                  icon: Icons.assignment_turned_in_outlined,
+                  onPressed: _openApplications,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                flex: 5,
+                child: OutlinedButton.icon(
+                  onPressed: _openGenerateInvitation,
+                  icon: const Icon(
+                    Icons.vpn_key_outlined,
+                    size: 16,
+                    color: AppColors.primaryGreen,
+                  ),
+                  label: const Text(
+                    'Invite Key',
+                    style: TextStyle(
+                      color: AppColors.primaryGreen,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    side: const BorderSide(
+                      color: AppColors.primaryGreen,
+                      width: 1.5,
+                    ),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 14),
           TextField(

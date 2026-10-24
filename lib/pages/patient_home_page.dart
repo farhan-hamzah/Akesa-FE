@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:clerk_flutter/clerk_flutter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -10,16 +11,19 @@ import '../models/hospital_data.dart';
 import '../models/patient_profile_data.dart';
 import '../models/patient_qr.dart';
 import '../services/akesa_api.dart';
+import '../services/websocket_service.dart';
 import '../models/identity_verification_data.dart';
 
 import 'patient_profile_form_page.dart';
 import 'identify_verification_page.dart';
-import 'auth_page.dart';
+import 'notification_page.dart';
 
 import '../widgets/patient/access_request_card.dart';
 import '../widgets/patient/history_card.dart';
 import '../widgets/patient/patient_code_card.dart';
 import '../widgets/patient/patient_qr_sheet.dart';
+import '../services/notification_service.dart';
+import '../widgets/shared/notification_bell_button.dart';
 import '../widgets/shared/ui_kit.dart';
 
 class PatientHomePage extends StatefulWidget {
@@ -106,17 +110,55 @@ class _PatientHomePageState extends State<PatientHomePage> {
         profile!.patientCode != '-';
   }
 
+  bool get _hasPatientCode {
+    return profile != null &&
+        profile!.patientCode.trim().isNotEmpty &&
+        profile!.patientCode != '-';
+  }
+
   List<HospitalData> hospitals = [];
   List<AccessRequestData> requests = [];
   List<AuditLogData> history = [];
+  StreamSubscription? _wsSubscription;
 
   @override
   void initState() {
     super.initState();
 
     api = AkesaApi(authState: widget.authState);
+    WebSocketService.instance.connect(api);
+    _wsSubscription =
+        WebSocketService.instance.onAccessRequestUpdated.listen((_) {
+      debugPrint('[PatientHomePage] Sinyal WebSocket diterima -> reload requests, history & unread count');
+      _silentReloadData();
+    });
 
     _loadHome();
+  }
+
+  @override
+  void dispose() {
+    _wsSubscription?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _silentReloadData() async {
+    try {
+      final results = await Future.wait([
+        api.getAccessRequests(),
+        api.getHistory(),
+      ]);
+      final loadedRequests = results[0] as List<AccessRequestData>;
+      final loadedHistory = results[1] as List<AuditLogData>;
+      await NotificationService.instance.refreshUnreadCount(api);
+      if (!mounted) return;
+      setState(() {
+        requests = loadedRequests;
+        history = loadedHistory;
+      });
+    } catch (e) {
+      debugPrint('Gagal reload silent data: $e');
+    }
   }
 
   // ==========================================================
@@ -165,11 +207,27 @@ class _PatientHomePageState extends State<PatientHomePage> {
         debugPrint('Gagal memuat status verifikasi: $e');
       }
 
+      // 4. Refresh unread notification count
+      try {
+        await NotificationService.instance.refreshUnreadCount(api);
+      } catch (e) {
+        debugPrint('Gagal memuat unread notification count: $e');
+      }
+
+      // 5. Load history aktivitas
+      List<AuditLogData> loadedHistory = [];
+      try {
+        loadedHistory = await api.getHistory();
+      } catch (e) {
+        debugPrint('Gagal memuat history: $e');
+      }
+
       if (!mounted) return;
 
       setState(() {
         profile = loadedProfile;
         requests = loadedRequests;
+        history = loadedHistory;
         hospitals = loadedHospitals;
         _identityVerification = loadedVerification;
         patientQr = null;
@@ -181,6 +239,39 @@ class _PatientHomePageState extends State<PatientHomePage> {
             _showCompleteProfilePrompt();
           }
         });
+      } else {
+        // Cek jika ada notifikasi peringatan keamanan / integritas yang belum dibaca saat aplikasi dibuka
+        try {
+          final notifRes = await api.getNotifications(unreadOnly: true, limit: 5);
+          for (final item in notifRes.notifications) {
+            if (item.isSecurityAlert ||
+                item.isCritical ||
+                item.title.toLowerCase().contains('integritas')) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) {
+                  NotificationService.instance.showInAppNotificationBanner(
+                    title: item.title,
+                    body: item.message,
+                    category: item.category,
+                    severity: item.severity,
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) =>
+                              NotificationPage(authState: widget.authState),
+                        ),
+                      );
+                    },
+                  );
+                }
+              });
+              break;
+            }
+          }
+        } catch (e) {
+          debugPrint('Gagal memeriksa peringatan keamanan saat buka aplikasi: $e');
+        }
       }
     } catch (e) {
       debugPrint('Gagal memuat data utama Patient Home: $e');
@@ -782,14 +873,12 @@ class _PatientHomePageState extends State<PatientHomePage> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 18),
               child: PatientCodeCard(
-                patientCode: _canAccessPatientQr
+                patientCode: _hasPatientCode
                     ? profile!.patientCode
                     : 'Belum tersedia',
                 qrLoading: qrLoading,
-                onCopyCode: _canAccessPatientQr ? _copyPatientCode : null,
-                onShowQr: _canAccessPatientQr && !qrLoading
-                    ? _showPatientQr
-                    : null,
+                onCopyCode: _hasPatientCode ? _copyPatientCode : null,
+                onShowQr: !qrLoading ? _showPatientQr : null,
               ),
             ),
             const SizedBox(height: 18),
@@ -853,6 +942,11 @@ class _PatientHomePageState extends State<PatientHomePage> {
                     ],
                   ),
                 ),
+                NotificationBellButton(
+                  authState: widget.authState,
+                  onOpened: () => NotificationService.instance.refreshUnreadCount(api),
+                ),
+                const SizedBox(width: 8),
                 Container(
                   width: 44,
                   height: 44,
@@ -1383,7 +1477,9 @@ class _PatientHomePageState extends State<PatientHomePage> {
 
             const SizedBox(height: 18),
 
+            // ======================================================
             // PROFILE HEADER
+            // ======================================================
             Container(
               width: double.infinity,
               padding: const EdgeInsets.all(18),
@@ -1439,7 +1535,9 @@ class _PatientHomePageState extends State<PatientHomePage> {
               ),
             ),
 
+            // ======================================================
             // EDIT PROFILE BUTTON
+            // ======================================================
             const SizedBox(height: 14),
 
             SizedBox(
@@ -1472,14 +1570,18 @@ class _PatientHomePageState extends State<PatientHomePage> {
               ),
             ),
 
+            // ======================================================
             // IDENTITY VERIFICATION
+            // ======================================================
             const SizedBox(height: 14),
 
             _buildIdentityVerificationCard(),
 
             const SizedBox(height: 14),
 
+            // ======================================================
             // PROFILE INFORMATION
+            // ======================================================
             _buildProfileInfo(
               icon: Icons.phone_outlined,
               label: 'Nomor Telepon',
@@ -1506,7 +1608,9 @@ class _PatientHomePageState extends State<PatientHomePage> {
 
             const SizedBox(height: 15),
 
+            // ======================================================
             // LOGOUT
+            // ======================================================
             SizedBox(
               width: double.infinity,
               height: 46,
@@ -1666,8 +1770,8 @@ class _PatientHomePageState extends State<PatientHomePage> {
               _showCompleteProfilePrompt();
             }
           });
-        } else if (index == 1 && history.isEmpty && !historyLoading) {
-          await _loadHistory();
+        } else if (index == 1) {
+          _loadHistory();
         } else if (index == 2 && profile == null && !loading) {
           await _loadHome();
         }

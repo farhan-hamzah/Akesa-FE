@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:clerk_flutter/clerk_flutter.dart';
 import 'package:flutter/material.dart';
 
@@ -5,6 +7,7 @@ import '../models/api_exception.dart';
 import '../models/notification_data.dart';
 import '../services/akesa_api.dart';
 import '../services/notification_service.dart';
+import '../services/websocket_service.dart';
 import '../theme/app_colors.dart';
 
 class NotificationPage extends StatefulWidget {
@@ -28,6 +31,7 @@ class _NotificationPageState extends State<NotificationPage>
   List<NotificationData> _allNotifications = [];
   List<NotificationData> _unreadNotifications = [];
   int _unreadCount = 0;
+  StreamSubscription? _wsSubscription;
 
   @override
   void initState() {
@@ -36,21 +40,30 @@ class _NotificationPageState extends State<NotificationPage>
     _tabController.addListener(() {
       if (mounted) setState(() {});
     });
+    WebSocketService.instance.connect(_api);
+    _wsSubscription =
+        WebSocketService.instance.onNotificationReceived.listen((_) {
+      debugPrint('[NotificationPage] Notifikasi baru diterima via WebSocket -> reload list');
+      _loadNotifications(silent: true);
+    });
     _loadNotifications();
   }
 
   @override
   void dispose() {
+    _wsSubscription?.cancel();
     _tabController.dispose();
     super.dispose();
   }
 
-  Future<void> _loadNotifications() async {
+  Future<void> _loadNotifications({bool silent = false}) async {
     if (!mounted) return;
-    setState(() {
-      _loading = true;
-      _errorMessage = null;
-    });
+    if (!silent) {
+      setState(() {
+        _loading = true;
+        _errorMessage = null;
+      });
+    }
 
     try {
       final res = await _api.getNotifications(limit: 50);
@@ -67,12 +80,14 @@ class _NotificationPageState extends State<NotificationPage>
       NotificationService.instance.setUnreadCount(res.unreadCount);
     } catch (e) {
       if (!mounted) return;
-      setState(() {
-        _loading = false;
-        _errorMessage = e is ApiException
-            ? e.message
-            : 'Gagal memuat notifikasi. Periksa koneksi Anda.';
-      });
+      if (!silent) {
+        setState(() {
+          _loading = false;
+          _errorMessage = e is ApiException
+              ? e.message
+              : 'Gagal memuat notifikasi. Periksa koneksi Anda.';
+        });
+      }
     }
   }
 

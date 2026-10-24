@@ -1,10 +1,14 @@
+import 'dart:async';
+
 import 'package:clerk_flutter/clerk_flutter.dart';
 import 'package:flutter/material.dart';
 
 import '../../models/api_exception.dart';
 import '../../models/staff_admin_models.dart';
 import '../../services/akesa_api.dart';
+import '../../services/websocket_service.dart';
 import '../../theme/app_colors.dart';
+import '../../widgets/shared/license_document_dialog.dart';
 import '../role_gate_page.dart';
 import 'hospital_registration_page.dart';
 
@@ -29,17 +33,30 @@ class _HospitalApplicationStatusPageState
   HospitalApplication? application;
   bool loading = true;
   String? error;
+  StreamSubscription? _wsSubscription;
 
   @override
   void initState() {
     super.initState();
     api = AkesaApi(authState: widget.authState);
+    WebSocketService.instance.connect(api);
+    _wsSubscription = WebSocketService.instance.onHospitalLifecycleUpdated
+        .listen((_) {
+          debugPrint('[HospitalApplicationStatusPage] Sinyal WebSocket diterima -> reload application status');
+          _loadApplication(silent: true);
+        });
     application = widget.initialApplication;
     if (application == null) {
       _loadApplication();
     } else {
       loading = false;
     }
+  }
+
+  @override
+  void dispose() {
+    _wsSubscription?.cancel();
+    super.dispose();
   }
 
   Future<void> _loadApplication({bool silent = false}) async {
@@ -516,10 +533,72 @@ class _HospitalApplicationStatusPageState
           _buildInfoRow('Nomor Telepon', app.phone),
           _buildInfoRow('Alamat', app.address),
           if (app.npwp.isNotEmpty) _buildInfoRow('NPWP', app.npwp),
-          if (app.licenseDocumentUrl.isNotEmpty)
-            _buildInfoRow('Tautan Berkas Legalitas', app.licenseDocumentUrl),
+          if (app.licenseDocumentUrl.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            InkWell(
+              onTap: () => _showMyLicenseDocument(app),
+              borderRadius: BorderRadius.circular(10),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.lightGreen,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: const Color(0xFFB5DAB2)),
+                ),
+                child: const Row(
+                  children: [
+                    Icon(
+                      Icons.description_outlined,
+                      size: 20,
+                      color: AppColors.primaryGreen,
+                    ),
+                    SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Berkas Izin Operasional / Legalitas',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.darkGreen,
+                        ),
+                      ),
+                    ),
+                    Icon(
+                      Icons.visibility_outlined,
+                      size: 16,
+                      color: AppColors.primaryGreen,
+                    ),
+                    SizedBox(width: 4),
+                    Text(
+                      'Lihat Berkas',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.primaryGreen,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ],
       ),
+    );
+  }
+
+  Future<void> _showMyLicenseDocument(HospitalApplication app) async {
+    await showLicenseDocumentDialog(
+      context: context,
+      title: 'Berkas Legalitas Rumah Sakit',
+      loadDocumentBytes: () => api.getMyHospitalApplicationDocument(),
+      api: api,
+      endpointPath: '/api/v1/hospitals/application/me/document',
+      externalOrStoredUrl: app.licenseDocumentUrl,
+      filePrefix: 'izin_operasional_${app.id}',
     );
   }
 

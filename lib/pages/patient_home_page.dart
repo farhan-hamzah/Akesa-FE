@@ -147,6 +147,16 @@ class _PatientHomePageState extends State<PatientHomePage> {
 
   Future<void> _silentReloadData() async {
     try {
+      PatientProfileData? loadedProfile = profile;
+      try {
+        loadedProfile = await api.getPatientProfile();
+      } catch (_) {}
+
+      IdentityVerificationData? loadedVerification = _identityVerification;
+      try {
+        loadedVerification = await api.getLatestIdentityVerification();
+      } catch (_) {}
+
       final results = await Future.wait([
         api.getAccessRequests(),
         api.getHistory(),
@@ -156,6 +166,8 @@ class _PatientHomePageState extends State<PatientHomePage> {
       await NotificationService.instance.refreshUnreadCount(api);
       if (!mounted) return;
       setState(() {
+        profile = loadedProfile;
+        _identityVerification = loadedVerification;
         requests = loadedRequests;
         history = loadedHistory;
       });

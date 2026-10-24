@@ -655,6 +655,79 @@ class AkesaApi {
   }
 
   // --------------------------------------------------- HOSPITAL REGISTRATION FLOW
+  Future<String> uploadHospitalLicenseDocument(XFile file) async {
+    final token = await getSessionToken();
+    if (token == null || token.isEmpty) {
+      throw ApiException(401, 'Session token tidak tersedia.');
+    }
+
+    final uri = Uri.parse('${ApiConfig.baseUrl}/api/v1/hospitals/documents');
+    final request = http.MultipartRequest('POST', uri);
+    request.headers['Authorization'] = 'Bearer $token';
+    request.headers['Accept'] = 'application/json';
+
+    final pathLower = file.path.toLowerCase();
+    MediaType contentType;
+    if (pathLower.endsWith('.png')) {
+      contentType = MediaType('image', 'png');
+    } else if (pathLower.endsWith('.pdf')) {
+      contentType = MediaType('application', 'pdf');
+    } else {
+      contentType = MediaType('image', 'jpeg');
+    }
+
+    request.files.add(
+      await http.MultipartFile.fromPath(
+        'document',
+        file.path,
+        contentType: contentType,
+      ),
+    );
+
+    final streamedResponse = await request.send();
+    final response = await http.Response.fromStream(streamedResponse);
+    final body = _handleResponse(response);
+
+    if (body is! Map<String, dynamic> ||
+        body['licenseDocumentUrl'] == null ||
+        body['licenseDocumentUrl'].toString().trim().isEmpty) {
+      throw ApiException(500, 'Format respon unggah dokumen tidak valid.');
+    }
+
+    return body['licenseDocumentUrl'].toString().trim();
+  }
+
+  Future<Uint8List> getMyHospitalApplicationDocument() async {
+    final token = await getSessionToken();
+    if (token == null || token.isEmpty) {
+      throw ApiException(401, 'Session token tidak tersedia.');
+    }
+
+    final uri = Uri.parse(
+      '${ApiConfig.baseUrl}/api/v1/hospitals/my-application/document',
+    );
+    final response = await http.get(
+      uri,
+      headers: {
+        'Authorization': 'Bearer $token',
+        'Accept': 'image/jpeg, image/png, application/pdf',
+      },
+    );
+
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw ApiException(
+        response.statusCode,
+        'Gagal memuat berkas legalitas rumah sakit.',
+      );
+    }
+
+    if (response.bodyBytes.isEmpty) {
+      throw ApiException(404, 'Berkas legalitas kosong.');
+    }
+
+    return response.bodyBytes;
+  }
+
   Future<HospitalInvitationValidation> validateHospitalInvitation(
     String keyCode,
   ) async {

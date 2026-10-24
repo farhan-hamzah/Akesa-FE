@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../models/staff_admin_models.dart';
 import '../../services/akesa_api.dart';
 import '../../services/akesa_staff_admin_api.dart';
+import '../../services/websocket_service.dart';
 import '../../theme/app_colors.dart';
+import '../../widgets/shared/license_document_dialog.dart';
 import '../../widgets/shared/ui_kit.dart';
 import '../../widgets/shared/generate_hospital_invitation_sheet.dart';
 import 'admin_hospital_applications_page.dart';
@@ -23,11 +27,24 @@ class _AdminHospitalsTabState extends State<AdminHospitalsTab> {
   String query = '';
   String? filter; // null = semua
   String? busyId;
+  StreamSubscription? _wsSubscription;
 
   @override
   void initState() {
     super.initState();
+    WebSocketService.instance.connect(widget.api);
+    _wsSubscription = WebSocketService.instance.onHospitalLifecycleUpdated
+        .listen((_) {
+          debugPrint('[AdminHospitalsTab] Sinyal WebSocket diterima -> reload hospitals');
+          _load(silent: true);
+        });
     _load();
+  }
+
+  @override
+  void dispose() {
+    _wsSubscription?.cancel();
+    super.dispose();
   }
 
   Future<void> _load({bool silent = false}) async {
@@ -158,6 +175,18 @@ class _AdminHospitalsTabState extends State<AdminHospitalsTab> {
     if (added == true && mounted) {
       showSnack(context, 'Petugas berhasil ditambahkan.');
     }
+  }
+
+  Future<void> _showHospitalDocument(AdminHospital h) async {
+    await showLicenseDocumentDialog(
+      context: context,
+      title: 'Dokumen Legalitas - ${h.name}',
+      loadDocumentBytes: () => widget.api.adminGetHospitalDocument(h.id),
+      api: widget.api,
+      endpointPath: '/api/v1/admin/hospitals/${h.id}/document',
+      externalOrStoredUrl: h.licenseDocumentUrl,
+      filePrefix: 'izin_operasional_${h.id}',
+    );
   }
 
   int _count(String s) => items.where((h) => h.status == s).length;
@@ -430,6 +459,16 @@ class _AdminHospitalsTabState extends State<AdminHospitalsTab> {
           InfoRow(Icons.phone_outlined, h.phone),
           InfoRow(Icons.email_outlined, h.email),
           InfoRow(Icons.schedule, 'Dibuat ${formatDate(h.createdAt)}'),
+          if (h.licenseDocumentUrl.isNotEmpty &&
+              !h.licenseDocumentUrl.toLowerCase().startsWith('http')) ...[
+            const SizedBox(height: 8),
+            SoftButton(
+              label: 'Lihat Dokumen Legalitas',
+              icon: Icons.description_outlined,
+              color: const Color(0xFF0B5CAD),
+              onPressed: () => _showHospitalDocument(h),
+            ),
+          ],
           if (actions.isNotEmpty) ...[
             const SizedBox(height: 12),
             Wrap(spacing: 8, runSpacing: 8, children: actions),

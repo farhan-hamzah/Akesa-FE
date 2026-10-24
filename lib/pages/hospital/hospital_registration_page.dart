@@ -1,4 +1,6 @@
 import 'package:clerk_flutter/clerk_flutter.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -46,6 +48,7 @@ class _HospitalRegistrationPageState extends State<HospitalRegistrationPage> {
   final _picPositionController = TextEditingController();
 
   // State
+  XFile? _selectedLicenseFile;
   bool _isValidatingKey = false;
   HospitalInvitationValidation? _validatedKeyInfo;
   String? _keyValidationError;
@@ -53,6 +56,66 @@ class _HospitalRegistrationPageState extends State<HospitalRegistrationPage> {
   bool _isSubmitting = false;
 
   bool get _isRevisionMode => widget.initialApplication != null;
+
+  Future<void> _pickLicensePdf() async {
+    try {
+      String? pickedPath;
+      String? pickedName;
+
+      try {
+        final files = await FilePicker.pickFiles(
+          type: FileType.custom,
+          allowedExtensions: ['pdf'],
+        );
+        if (files.isNotEmpty && files.single.path != null) {
+          pickedPath = files.single.path;
+          pickedName = files.single.name;
+        }
+      } catch (_) {
+        // Fallback ke FileSelectorPlatform (misal pada Windows desktop sebelum full restart)
+        final xfile = await FileSelectorPlatform.instance.openFile(
+          acceptedTypeGroups: const [
+            XTypeGroup(
+              label: 'Dokumen PDF',
+              extensions: ['pdf'],
+              mimeTypes: ['application/pdf'],
+            ),
+          ],
+        );
+        if (xfile != null) {
+          pickedPath = xfile.path;
+          pickedName = xfile.name;
+        }
+      }
+
+      if (pickedPath == null) return;
+
+      if (!pickedPath.toLowerCase().endsWith('.pdf')) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Berkas surat izin operasional wajib berformat PDF (.pdf).'),
+            backgroundColor: AppColors.errorText,
+          ),
+        );
+        return;
+      }
+
+      if (mounted) {
+        setState(() {
+          _selectedLicenseFile = XFile(pickedPath!, name: pickedName);
+        });
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Gagal memilih berkas PDF: $e'),
+          backgroundColor: AppColors.errorText,
+        ),
+      );
+    }
+  }
 
   @override
   void initState() {
@@ -188,9 +251,30 @@ class _HospitalRegistrationPageState extends State<HospitalRegistrationPage> {
       return;
     }
 
+    if (_selectedLicenseFile == null &&
+        _licenseDocController.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Silakan unggah berkas izin operasional / legalitas terlebih dahulu.',
+          ),
+          backgroundColor: AppColors.errorText,
+        ),
+      );
+      return;
+    }
+
     setState(() => _isSubmitting = true);
 
     try {
+      String licenseDocKey = _licenseDocController.text.trim();
+      if (_selectedLicenseFile != null) {
+        licenseDocKey = await api.uploadHospitalLicenseDocument(
+          _selectedLicenseFile!,
+        );
+        _licenseDocController.text = licenseDocKey;
+      }
+
       if (_isRevisionMode) {
         // Resubmit revisi via PUT /api/v1/hospitals/my-application
         final updatedApp = await api.resubmitHospitalApplication(
@@ -200,7 +284,7 @@ class _HospitalRegistrationPageState extends State<HospitalRegistrationPage> {
           email: _emailController.text.trim(),
           registrationNumber: _regNumberController.text.trim(),
           npwp: _npwpController.text.trim(),
-          licenseDocumentUrl: _licenseDocController.text.trim(),
+          licenseDocumentUrl: licenseDocKey,
           picFullName: _picFullNameController.text.trim(),
           picPosition: _picPositionController.text.trim(),
         );
@@ -231,7 +315,7 @@ class _HospitalRegistrationPageState extends State<HospitalRegistrationPage> {
           email: _emailController.text.trim(),
           registrationNumber: _regNumberController.text.trim(),
           npwp: _npwpController.text.trim(),
-          licenseDocumentUrl: _licenseDocController.text.trim(),
+          licenseDocumentUrl: licenseDocKey,
           picFullName: _picFullNameController.text.trim(),
           picPosition: _picPositionController.text.trim(),
         );
@@ -662,10 +746,15 @@ class _HospitalRegistrationPageState extends State<HospitalRegistrationPage> {
               label: 'Nomor Registrasi Kemenkes *',
               hint: 'Contoh: RS-3578014',
               icon: Icons.badge_outlined,
-              maxLength: 50,
+              keyboardType: TextInputType.number,
+              inputFormatters: [_KemenkesRegNumberFormatter()],
+              showCounter: false,
               validator: (val) {
                 if (val == null || val.trim().isEmpty) {
                   return 'Nomor registrasi Kemenkes wajib diisi';
+                }
+                if (!RegExp(r'^RS-\d{7}$').hasMatch(val.trim())) {
+                  return 'Format harus RS- diikuti 7 digit angka (Contoh: RS-3578014)';
                 }
                 return null;
               },
@@ -727,19 +816,22 @@ class _HospitalRegistrationPageState extends State<HospitalRegistrationPage> {
               label: 'NPWP Rumah Sakit',
               hint: 'Opsional (Contoh: 01.234.567.8-012.000)',
               icon: Icons.receipt_long_outlined,
-              maxLength: 35,
+              keyboardType: TextInputType.number,
+              inputFormatters: [_NpwpInputFormatter()],
               showCounter: false,
+              validator: (val) {
+                if (val == null || val.trim().isEmpty) {
+                  return null;
+                }
+                final digitsOnly = val.replaceAll(RegExp(r'\D'), '');
+                if (digitsOnly.length < 15 || digitsOnly.length > 16) {
+                  return 'NPWP harus terdiri dari 15 atau 16 digit angka';
+                }
+                return null;
+              },
             ),
 
-            _buildTextField(
-              controller: _licenseDocController,
-              label: 'Tautan Berkas Izin Operasional / Legalitas',
-              hint: 'Opsional (Contoh: https://storage.akesa.id/izin.pdf)',
-              icon: Icons.link_outlined,
-              keyboardType: TextInputType.url,
-              maxLength: 255,
-              showCounter: false,
-            ),
+            _buildLicenseDocumentUploadField(),
 
             const SizedBox(height: 20),
 
@@ -872,7 +964,10 @@ class _HospitalRegistrationPageState extends State<HospitalRegistrationPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 2,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     const Text(
                       'KUNCI TERVERIFIKASI',
@@ -883,7 +978,6 @@ class _HospitalRegistrationPageState extends State<HospitalRegistrationPage> {
                         color: AppColors.darkGreen,
                       ),
                     ),
-                    const SizedBox(width: 6),
                     Text(
                       code,
                       style: const TextStyle(
@@ -898,6 +992,8 @@ class _HospitalRegistrationPageState extends State<HospitalRegistrationPage> {
                   const SizedBox(height: 2),
                   Text(
                     'Email Faskes: $email',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 11,
                       color: Colors.grey.shade700,
@@ -945,12 +1041,14 @@ class _HospitalRegistrationPageState extends State<HospitalRegistrationPage> {
             children: [
               Icon(Icons.feedback_outlined, color: Color(0xFFD48806), size: 22),
               SizedBox(width: 8),
-              Text(
-                'Permintaan Revisi dari Admin',
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 14,
-                  color: Color(0xFF874D00),
+              Expanded(
+                child: Text(
+                  'Permintaan Revisi dari Admin',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14,
+                    color: Color(0xFF874D00),
+                  ),
                 ),
               ),
             ],
@@ -990,12 +1088,14 @@ class _HospitalRegistrationPageState extends State<HospitalRegistrationPage> {
           children: [
             Icon(icon, size: 20, color: AppColors.primaryGreen),
             const SizedBox(width: 8),
-            Text(
-              title,
-              style: const TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.bold,
-                color: AppColors.darkGreen,
+            Expanded(
+              child: Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.darkGreen,
+                ),
               ),
             ),
           ],
@@ -1022,6 +1122,7 @@ class _HospitalRegistrationPageState extends State<HospitalRegistrationPage> {
     int? maxLength,
     bool showCounter = true,
     TextInputType keyboardType = TextInputType.text,
+    List<TextInputFormatter>? inputFormatters,
     String? Function(String?)? validator,
   }) {
     return Padding(
@@ -1043,6 +1144,7 @@ class _HospitalRegistrationPageState extends State<HospitalRegistrationPage> {
             maxLines: maxLines,
             maxLength: maxLength,
             keyboardType: keyboardType,
+            inputFormatters: inputFormatters,
             validator: validator,
             buildCounter: showCounter
                 ? null
@@ -1084,6 +1186,281 @@ class _HospitalRegistrationPageState extends State<HospitalRegistrationPage> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildLicenseDocumentUploadField() {
+    final hasNewFile = _selectedLicenseFile != null;
+    final hasExistingDoc = _licenseDocController.text.trim().isNotEmpty;
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Berkas Izin Operasional / Legalitas (PDF) *',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: AppColors.textGreen,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFBFDFB),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: (hasNewFile || hasExistingDoc)
+                    ? AppColors.primaryGreen
+                    : AppColors.inputBorderEnabled,
+                width: (hasNewFile || hasExistingDoc) ? 1.5 : 1.0,
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (hasNewFile) ...[
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppColors.lightGreen,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0xFFB5DAB2)),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: const Icon(
+                            Icons.picture_as_pdf_rounded,
+                            color: Color(0xFFD32F2F),
+                            size: 26,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                _selectedLicenseFile!.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.darkGreen,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              const Text(
+                                'Dokumen PDF siap diunggah',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  color: AppColors.primaryGreen,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Hapus berkas',
+                          onPressed: () {
+                            setState(() => _selectedLicenseFile = null);
+                          },
+                          icon: const Icon(
+                            Icons.close,
+                            size: 18,
+                            color: AppColors.errorText,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ] else if (hasExistingDoc) ...[
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: AppColors.lightGreen,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: const Icon(
+                          Icons.picture_as_pdf_rounded,
+                          color: Color(0xFFD32F2F),
+                          size: 22,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Berkas PDF Legalitas Tersimpan',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.darkGreen,
+                              ),
+                            ),
+                            SizedBox(height: 2),
+                            Text(
+                              'Pilih berkas PDF baru di bawah jika ingin mengganti dokumen.',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: Color(0xFF5C6F5B),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                ] else ...[
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: AppColors.lightGreen,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Icon(
+                          Icons.picture_as_pdf_outlined,
+                          color: AppColors.primaryGreen,
+                          size: 24,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Unggah Dokumen Surat Izin Operasional',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.textGreen,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'Wajib berformat PDF (.pdf), maks. 10 MB',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: Colors.grey.shade600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: _pickLicensePdf,
+                    icon: const Icon(Icons.upload_file_outlined, size: 18),
+                    label: Text(
+                      (hasNewFile || hasExistingDoc)
+                          ? 'Ganti Berkas PDF'
+                          : 'Pilih Berkas PDF (.pdf)',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.primaryGreen,
+                      side: const BorderSide(color: AppColors.primaryGreen),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      padding: const EdgeInsets.symmetric(vertical: 11),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Formatter otomatis Nomor Registrasi Kemenkes: RS-XXXXXXX (7 digit angka)
+class _KemenkesRegNumberFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    final digits = newValue.text.replaceAll(RegExp(r'\D'), '');
+    if (digits.isEmpty) {
+      return const TextEditingValue(
+        text: '',
+        selection: TextSelection.collapsed(offset: 0),
+      );
+    }
+
+    final limitedDigits = digits.length > 7 ? digits.substring(0, 7) : digits;
+    final formatted = 'RS-$limitedDigits';
+
+    return TextEditingValue(
+      text: formatted,
+      selection: TextSelection.collapsed(offset: formatted.length),
+    );
+  }
+}
+
+/// Formatter otomatis NPWP: XX.XXX.XXX.X-XXX.XXX (mendukung 15 s/d 16 digit)
+class _NpwpInputFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    final digits = newValue.text.replaceAll(RegExp(r'\D'), '');
+    if (digits.isEmpty) {
+      return const TextEditingValue(
+        text: '',
+        selection: TextSelection.collapsed(offset: 0),
+      );
+    }
+
+    final limited = digits.length > 16 ? digits.substring(0, 16) : digits;
+    final buffer = StringBuffer();
+
+    for (int i = 0; i < limited.length; i++) {
+      if (i == 2 || i == 5 || i == 8 || i == 12) {
+        buffer.write('.');
+      } else if (i == 9) {
+        buffer.write('-');
+      }
+      buffer.write(limited[i]);
+    }
+
+    final formatted = buffer.toString();
+    return TextEditingValue(
+      text: formatted,
+      selection: TextSelection.collapsed(offset: formatted.length),
     );
   }
 }

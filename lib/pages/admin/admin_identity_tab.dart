@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
 import '../../services/akesa_api.dart';
 import '../../services/akesa_staff_admin_api.dart';
+import '../../services/websocket_service.dart';
 import '../../theme/app_colors.dart';
 import '../../widgets/shared/ui_kit.dart';
 import '../../models/staff_admin_models.dart';
@@ -100,18 +102,33 @@ class _AdminIdentityTabState extends State<AdminIdentityTab> {
   }
 
   final Map<String, String> documentErrors = {};
+  StreamSubscription? _wsSubscription;
 
   @override
   void initState() {
     super.initState();
+    WebSocketService.instance.connect(widget.api);
+    _wsSubscription = WebSocketService.instance.onIdentityVerificationUpdated
+        .listen((_) {
+          debugPrint('[AdminIdentityTab] Sinyal WebSocket diterima -> reload verifications');
+          _loadQueue(silent: true);
+        });
     _loadQueue();
   }
 
-  Future<void> _loadQueue() async {
-    setState(() {
-      loading = true;
-      error = null;
-    });
+  @override
+  void dispose() {
+    _wsSubscription?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _loadQueue({bool silent = false}) async {
+    if (!silent) {
+      setState(() {
+        loading = true;
+        error = null;
+      });
+    }
 
     try {
       final result = await widget.api.adminGetPendingIdentityVerifications(
@@ -130,11 +147,13 @@ class _AdminIdentityTabState extends State<AdminIdentityTab> {
     } catch (e) {
       if (!mounted) return;
 
-      setState(() {
-        error = apiErrorMessage(e);
-      });
+      if (!silent) {
+        setState(() {
+          error = apiErrorMessage(e);
+        });
+      }
     } finally {
-      if (mounted) {
+      if (mounted && !silent) {
         setState(() => loading = false);
       }
     }

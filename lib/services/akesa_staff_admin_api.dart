@@ -187,6 +187,98 @@ extension StaffAdminApi on AkesaApi {
     );
   }
 
+  Future<Uint8List> adminGetHospitalApplicationDocument(String id) async {
+    final token = await getSessionToken();
+    if (token == null || token.isEmpty) {
+      throw ApiException(401, 'Session token tidak tersedia.');
+    }
+
+    final uri = Uri.parse(
+      '${ApiConfig.baseUrl}/api/v1/admin/hospital-applications/$id/document',
+    );
+
+    final http.Response response;
+    try {
+      response = await http
+          .get(
+            uri,
+            headers: {
+              'Accept': 'image/jpeg, image/png, application/pdf',
+              'Authorization': 'Bearer $token',
+            },
+          )
+          .timeout(const Duration(seconds: 20));
+    } on TimeoutException {
+      throw ApiException(408, 'Server tidak merespons. Coba lagi.');
+    }
+
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      var message = 'Gagal mengambil dokumen legalitas RS.';
+      try {
+        final decoded = jsonDecode(response.body);
+        if (decoded is Map<String, dynamic>) {
+          message =
+              decoded['error']?.toString() ??
+              decoded['message']?.toString() ??
+              message;
+        }
+      } catch (_) {}
+      throw ApiException(response.statusCode, message);
+    }
+
+    if (response.bodyBytes.isEmpty) {
+      throw ApiException(404, 'Dokumen legalitas kosong.');
+    }
+
+    return response.bodyBytes;
+  }
+
+  Future<Uint8List> adminGetHospitalDocument(String id) async {
+    final token = await getSessionToken();
+    if (token == null || token.isEmpty) {
+      throw ApiException(401, 'Session token tidak tersedia.');
+    }
+
+    final uri = Uri.parse(
+      '${ApiConfig.baseUrl}/api/v1/admin/hospitals/$id/document',
+    );
+
+    final http.Response response;
+    try {
+      response = await http
+          .get(
+            uri,
+            headers: {
+              'Accept': 'image/jpeg, image/png, application/pdf',
+              'Authorization': 'Bearer $token',
+            },
+          )
+          .timeout(const Duration(seconds: 20));
+    } on TimeoutException {
+      throw ApiException(408, 'Server tidak merespons. Coba lagi.');
+    }
+
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      var message = 'Gagal mengambil dokumen legalitas RS.';
+      try {
+        final decoded = jsonDecode(response.body);
+        if (decoded is Map<String, dynamic>) {
+          message =
+              decoded['error']?.toString() ??
+              decoded['message']?.toString() ??
+              message;
+        }
+      } catch (_) {}
+      throw ApiException(response.statusCode, message);
+    }
+
+    if (response.bodyBytes.isEmpty) {
+      throw ApiException(404, 'Dokumen legalitas kosong.');
+    }
+
+    return response.bodyBytes;
+  }
+
   Future<void> adminAddStaff({
     required String hospitalId,
     required String userId,

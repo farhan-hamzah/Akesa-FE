@@ -1,10 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../models/staff_admin_models.dart';
 import '../../services/akesa_api.dart';
 import '../../services/akesa_staff_admin_api.dart';
+import '../../services/websocket_service.dart';
 import '../../theme/app_colors.dart';
+import '../../widgets/shared/license_document_dialog.dart';
 import '../../widgets/shared/ui_kit.dart';
 import '../../widgets/shared/generate_hospital_invitation_sheet.dart';
 
@@ -25,11 +28,24 @@ class _AdminHospitalApplicationsPageState
   String query = '';
   String? filter; // null = semua, or PENDING_REVIEW, REVISION_REQUIRED, APPROVED, REJECTED
   String? busyId;
+  StreamSubscription? _wsSubscription;
 
   @override
   void initState() {
     super.initState();
+    WebSocketService.instance.connect(widget.api);
+    _wsSubscription = WebSocketService.instance.onHospitalLifecycleUpdated
+        .listen((_) {
+          debugPrint('[AdminHospitalApplicationsPage] Sinyal WebSocket diterima -> reload hospital applications');
+          _load(silent: true);
+        });
     _load();
+  }
+
+  @override
+  void dispose() {
+    _wsSubscription?.cancel();
+    super.dispose();
   }
 
   Future<void> _load({bool silent = false}) async {
@@ -207,6 +223,19 @@ class _AdminHospitalApplicationsPageState
       context,
       'Undang Faskes Baru',
       GenerateHospitalInvitationSheet(api: widget.api),
+    );
+  }
+
+  Future<void> _showLicenseDocument(HospitalApplication app) async {
+    await showLicenseDocumentDialog(
+      context: context,
+      title: 'Dokumen Legalitas - ${app.name}',
+      loadDocumentBytes: () =>
+          widget.api.adminGetHospitalApplicationDocument(app.id),
+      api: widget.api,
+      endpointPath: '/api/v1/admin/hospital-applications/${app.id}/document',
+      externalOrStoredUrl: app.licenseDocumentUrl,
+      filePrefix: 'izin_operasional_${app.id}',
     );
   }
 
@@ -432,7 +461,7 @@ class _AdminHospitalApplicationsPageState
             ),
           ),
 
-          // Document URL
+          // Document File
           if (app.licenseDocumentUrl.isNotEmpty) ...[
             const SizedBox(height: 8),
             Container(
@@ -450,10 +479,10 @@ class _AdminHospitalApplicationsPageState
                     color: Color(0xFF0B5CAD),
                   ),
                   const SizedBox(width: 8),
-                  Expanded(
+                  const Expanded(
                     child: Text(
-                      'Dokumen Izin Operasional',
-                      style: const TextStyle(
+                      'Dokumen Izin Operasional / Legalitas',
+                      style: TextStyle(
                         color: Color(0xFF0B5CAD),
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
@@ -461,28 +490,24 @@ class _AdminHospitalApplicationsPageState
                     ),
                   ),
                   InkWell(
-                    onTap: () {
-                      Clipboard.setData(
-                        ClipboardData(text: app.licenseDocumentUrl),
-                      );
-                      showSnack(
-                        context,
-                        'Tautan dokumen berhasil disalin ke clipboard.',
-                      );
-                    },
+                    onTap: () => _showLicenseDocument(app),
                     borderRadius: BorderRadius.circular(6),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
+                    child: const Padding(
+                      padding: EdgeInsets.symmetric(
                         horizontal: 8,
                         vertical: 4,
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
-                        children: const [
-                          Icon(Icons.copy, size: 14, color: Color(0xFF0B5CAD)),
+                        children: [
+                          Icon(
+                            Icons.visibility_outlined,
+                            size: 15,
+                            color: Color(0xFF0B5CAD),
+                          ),
                           SizedBox(width: 4),
                           Text(
-                            'Salin Link',
+                            'Lihat Dokumen',
                             style: TextStyle(
                               color: Color(0xFF0B5CAD),
                               fontSize: 11,

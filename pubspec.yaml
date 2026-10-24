@@ -44,6 +44,10 @@ dependencies:
   firebase_messaging: ^17.0.0
   web_socket_channel: ^3.0.3
   clerk_auth: 0.0.18-beta
+  file_picker: ^13.3.0
+  url_launcher: ^6.3.3
+  path_provider: ^2.1.6
+  file_selector_platform_interface: ^2.7.0
 
 dev_dependencies:
   flutter_test:

@@ -5,6 +5,8 @@ class AdminHospital {
   final String phone;
   final String email;
   final String registrationNumber;
+  final String npwp;
+  final String licenseDocumentUrl;
   final String status;
   final String? createdAt;
 
@@ -15,6 +17,8 @@ class AdminHospital {
     required this.phone,
     required this.email,
     required this.registrationNumber,
+    this.npwp = '',
+    this.licenseDocumentUrl = '',
     required this.status,
     this.createdAt,
   });
@@ -26,6 +30,8 @@ class AdminHospital {
     phone: '${json['phone'] ?? ''}',
     email: '${json['email'] ?? ''}',
     registrationNumber: '${json['registrationNumber'] ?? ''}',
+    npwp: '${json['npwp'] ?? ''}',
+    licenseDocumentUrl: '${json['licenseDocumentUrl'] ?? ''}',
     status: '${json['status'] ?? ''}'.toUpperCase(),
     createdAt: json['createdAt']?.toString(),
   );
@@ -110,7 +116,7 @@ class HospitalApplication {
         picFullName: '${json['picFullName'] ?? ''}',
         picPosition: '${json['picPosition'] ?? ''}',
         status: '${json['status'] ?? 'PENDING_REVIEW'}'.toUpperCase(),
-        notes: json['notes']?.toString(),
+        notes: json['notes']?.toString() ?? json['adminNotes']?.toString(),
         createdAt: json['createdAt']?.toString(),
         updatedAt: json['updatedAt']?.toString(),
       );

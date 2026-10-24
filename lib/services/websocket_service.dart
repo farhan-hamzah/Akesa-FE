@@ -32,6 +32,34 @@ class WebSocketService {
   Stream<Map<String, dynamic>> get onAccessRequestUpdated =>
       _accessRequestUpdateController.stream;
 
+  final StreamController<Map<String, dynamic>> _notificationController =
+      StreamController<Map<String, dynamic>>.broadcast();
+
+  /// Stream khusus ketika ada notifikasi baru masuk
+  Stream<Map<String, dynamic>> get onNotificationReceived =>
+      _notificationController.stream;
+
+  final StreamController<Map<String, dynamic>> _identityVerificationController =
+      StreamController<Map<String, dynamic>>.broadcast();
+
+  /// Stream khusus ketika status verifikasi identitas (KTP/Selfie) berubah
+  Stream<Map<String, dynamic>> get onIdentityVerificationUpdated =>
+      _identityVerificationController.stream;
+
+  final StreamController<Map<String, dynamic>> _hospitalLifecycleController =
+      StreamController<Map<String, dynamic>>.broadcast();
+
+  /// Stream khusus ketika status pengajuan / kemitraan RS berubah
+  Stream<Map<String, dynamic>> get onHospitalLifecycleUpdated =>
+      _hospitalLifecycleController.stream;
+
+  final StreamController<Map<String, dynamic>> _auditUpdateController =
+      StreamController<Map<String, dynamic>>.broadcast();
+
+  /// Stream khusus ketika ada penambahan atau perubahan pada rantai audit
+  Stream<Map<String, dynamic>> get onAuditUpdated =>
+      _auditUpdateController.stream;
+
   bool _isDisposed = false;
   int _reconnectAttempts = 0;
 
@@ -95,6 +123,8 @@ class WebSocketService {
 
       // 2. Jika ada notifikasi baru, langsung perbarui badge lonceng
       if (event == 'notification') {
+        _notificationController.add(data);
+
         if (_api != null) {
           NotificationService.instance.refreshUnreadCount(_api!);
         }
@@ -118,16 +148,36 @@ class WebSocketService {
           );
         }
 
-        // Cek apakah notifikasi ini terkait permintaan akses (access request)
+        // Cek apakah notifikasi ini terkait permintaan akses, verifikasi identitas, atau RS
         final metadata = data['metadata'];
+        final metaType = metadata is Map ? metadata['type']?.toString() : null;
+
         if (category == 'ACCESS_REQUEST' || metadata is Map) {
           _accessRequestUpdateController.add(data);
         }
+
+        if (metaType == 'IDENTITY_VERIFICATION') {
+          _identityVerificationController.add(data);
+        }
+
+        if (category == 'HOSPITAL_LIFECYCLE' || metaType == 'HOSPITAL_APPLICATION') {
+          _hospitalLifecycleController.add(data);
+        }
+
+        if (isSecurityAlert) {
+          _auditUpdateController.add(data);
+        }
       }
 
-      // 3. Jika event spesifik access_request_updated
+      // 3. Jika event spesifik
       if (event == 'access_request_updated') {
         _accessRequestUpdateController.add(data);
+      } else if (event == 'identity_verification_updated') {
+        _identityVerificationController.add(data);
+      } else if (event == 'hospital_lifecycle_updated') {
+        _hospitalLifecycleController.add(data);
+      } else if (event == 'audit_updated') {
+        _auditUpdateController.add(data);
       }
     } catch (e) {
       debugPrint('[WebSocket] Gagal memproses pesan masuk: $e');

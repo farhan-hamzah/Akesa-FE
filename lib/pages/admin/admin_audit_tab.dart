@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../models/staff_admin_models.dart';
 import '../../services/akesa_api.dart';
 import '../../services/notification_service.dart';
+import '../../services/websocket_service.dart';
 import '../../theme/app_colors.dart';
 import '../../widgets/shared/notification_bell_button.dart';
 import '../../widgets/shared/ui_kit.dart';
@@ -20,18 +23,32 @@ class _AdminAuditTabState extends State<AdminAuditTab> {
   String? error;
   ChainVerification? result;
   DateTime? checkedAt;
+  StreamSubscription? _wsSubscription;
 
   @override
   void initState() {
     super.initState();
+    WebSocketService.instance.connect(widget.api);
+    _wsSubscription = WebSocketService.instance.onAuditUpdated.listen((_) {
+      debugPrint('[AdminAuditTab] Sinyal WebSocket audit_updated diterima -> verifikasi rantai ulang');
+      _verify(silent: true);
+    });
     _verify();
   }
 
-  Future<void> _verify() async {
-    setState(() {
-      loading = true;
-      error = null;
-    });
+  @override
+  void dispose() {
+    _wsSubscription?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _verify({bool silent = false}) async {
+    if (!silent) {
+      setState(() {
+        loading = true;
+        error = null;
+      });
+    }
     try {
       final dynamic raw = await widget.api.verifyAuditChain();
       final ChainVerification r = raw is ChainVerification
@@ -44,9 +61,9 @@ class _AdminAuditTabState extends State<AdminAuditTab> {
         checkedAt = DateTime.now();
       });
     } catch (e) {
-      if (mounted) setState(() => error = apiErrorMessage(e));
+      if (mounted && !silent) setState(() => error = apiErrorMessage(e));
     } finally {
-      if (mounted) setState(() => loading = false);
+      if (mounted && !silent) setState(() => loading = false);
     }
   }
 

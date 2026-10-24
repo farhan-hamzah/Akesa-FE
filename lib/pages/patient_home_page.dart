@@ -19,6 +19,7 @@ import 'identify_verification_page.dart';
 import 'notification_page.dart';
 import 'hospital/hospital_application_status_page.dart';
 import 'hospital/hospital_registration_page.dart';
+import 'registered_hospitals_page.dart';
 
 import '../widgets/patient/access_request_card.dart';
 import '../widgets/patient/history_card.dart';
@@ -882,6 +883,11 @@ class _PatientHomePageState extends State<PatientHomePage> {
                 onCopyCode: _hasPatientCode ? _copyPatientCode : null,
                 onShowQr: !qrLoading ? _showPatientQr : null,
               ),
+            ),
+            const SizedBox(height: 14),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              child: _buildRegisteredHospitalsQuickCard(),
             ),
             const SizedBox(height: 18),
             _buildAccessSection(),
@@ -1765,7 +1771,129 @@ class _PatientHomePageState extends State<PatientHomePage> {
               ),
             ],
           ),
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            child: TextButton.icon(
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => RegisteredHospitalsPage(
+                      authState: widget.authState,
+                      initialHospitals: hospitals,
+                    ),
+                  ),
+                );
+              },
+              icon: const Icon(
+                Icons.apartment_rounded,
+                size: 16,
+                color: primaryGreen,
+              ),
+              label: const Text(
+                'Lihat Fasilitas Kesehatan Terdaftar',
+                style: TextStyle(
+                  color: primaryGreen,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildRegisteredHospitalsQuickCard() {
+    final count = hospitals.length;
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE2EBE0)),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x06000000),
+            blurRadius: 8,
+            offset: Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () {
+            Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => RegisteredHospitalsPage(
+                  authState: widget.authState,
+                  initialHospitals: hospitals,
+                ),
+              ),
+            );
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            child: Row(
+              children: [
+                Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    color: lightGreen,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(
+                    Icons.local_hospital_rounded,
+                    color: primaryGreen,
+                    size: 22,
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Fasilitas Kesehatan Terdaftar',
+                        style: TextStyle(
+                          color: textGreen,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        count > 0
+                            ? '$count faskes mitra telah terhubung dengan Akesa'
+                            : 'Lihat daftar faskes yang terhubung dengan Akesa',
+                        style: const TextStyle(
+                          color: Color(0xFF758574),
+                          fontSize: 11,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF3F8F2),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const Icon(
+                    Icons.arrow_forward_ios_rounded,
+                    color: primaryGreen,
+                    size: 14,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

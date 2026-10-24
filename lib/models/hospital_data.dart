@@ -5,6 +5,8 @@ class HospitalData {
   final String status;
   final String? phone;
   final String? email;
+  final String? registrationNumber;
+  final String? createdAt;
 
   HospitalData({
     required this.id,
@@ -13,6 +15,8 @@ class HospitalData {
     required this.status,
     this.phone,
     this.email,
+    this.registrationNumber,
+    this.createdAt,
   });
 
   factory HospitalData.fromJson(Map<String, dynamic> json) {
@@ -20,9 +24,13 @@ class HospitalData {
       id: '${json['id'] ?? ''}',
       name: '${json['name'] ?? 'Rumah Sakit'}',
       address: '${json['address'] ?? ''}',
-      status: '${json['status'] ?? ''}',
+      status: '${json['status'] ?? 'ACTIVE'}',
       phone: json['phone']?.toString(),
       email: json['email']?.toString(),
+      registrationNumber:
+          (json['registrationNumber'] ?? json['registration_number'])?.toString(),
+      createdAt:
+          (json['createdAt'] ?? json['created_at'])?.toString(),
     );
   }
 }

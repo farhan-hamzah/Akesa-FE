@@ -17,6 +17,8 @@ import '../models/identity_verification_data.dart';
 import 'patient_profile_form_page.dart';
 import 'identify_verification_page.dart';
 import 'notification_page.dart';
+import 'hospital/hospital_application_status_page.dart';
+import 'hospital/hospital_registration_page.dart';
 
 import '../widgets/patient/access_request_card.dart';
 import '../widgets/patient/history_card.dart';
@@ -1606,6 +1608,13 @@ class _PatientHomePageState extends State<PatientHomePage> {
               value: patient?.insuranceNumber,
             ),
 
+            const SizedBox(height: 14),
+
+            // ======================================================
+            // HOSPITAL REGISTRATION (PENDAFTARAN FASKES MANDIRI)
+            // ======================================================
+            _buildHospitalRegistrationCard(),
+
             const SizedBox(height: 15),
 
             // ======================================================
@@ -1634,6 +1643,129 @@ class _PatientHomePageState extends State<PatientHomePage> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildHospitalRegistrationCard() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE5EBE3)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: lightGreen,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(
+                  Icons.local_hospital_outlined,
+                  color: primaryGreen,
+                  size: 22,
+                ),
+              ),
+              const SizedBox(width: 12),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Pendaftaran Faskes Mandiri',
+                      style: TextStyle(
+                        color: textGreen,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    SizedBox(height: 2),
+                    Text(
+                      'Daftarkan rumah sakit/klinik atau pantau pengajuan',
+                      style: TextStyle(
+                        color: Color(0xFF879287),
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => HospitalRegistrationPage(
+                          authState: widget.authState,
+                        ),
+                      ),
+                    );
+                  },
+                  icon: const Icon(
+                    Icons.add_business_outlined,
+                    size: 16,
+                    color: primaryGreen,
+                  ),
+                  label: const Text(
+                    'Daftar Baru',
+                    style: TextStyle(
+                      color: primaryGreen,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    side: const BorderSide(color: Color(0xFFBFD8B9)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => HospitalApplicationStatusPage(
+                          authState: widget.authState,
+                        ),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.assignment_outlined, size: 16),
+                  label: const Text(
+                    'Status Faskes',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: primaryGreen,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

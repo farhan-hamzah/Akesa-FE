@@ -48,7 +48,7 @@ class _StaffApprovedDataPageState extends State<StaffApprovedDataPage> {
   void initState() {
     super.initState();
     _wsSubscription = WebSocketService.instance.onAccessRequestUpdated.listen((meta) {
-      final reqId = (meta is Map ? meta['requestId'] : null) ?? meta['id'];
+      final reqId = meta['requestId'] ?? meta['id'];
       if (reqId != null && reqId.toString() == widget.request.id) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(

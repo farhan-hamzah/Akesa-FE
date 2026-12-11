@@ -20,8 +20,8 @@ class ApiConfig {
   /// =========================================================================
   static const AppEnvironment _defaultEnv = AppEnvironment.vps;
 
-  /// Domain VPS Akesa
-  static const String vpsUrl = 'https://api.akesa.cloud';
+  /// Domain VPS / Tunnel Akesa
+  static const String vpsUrl = 'https://want-affiliated-corrections-commissions.trycloudflare.com';
 
   /// Port OCR di lokal jika menjalankan docker/go local
   static const int localOcrPort = 9090;
